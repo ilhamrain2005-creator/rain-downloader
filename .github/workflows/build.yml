@@ -1,0 +1,45 @@
+name: Rakit APK
+on:
+  workflow_dispatch:
+  push:
+    paths: ['RainDownloader.zip', '.github/workflows/build.yml']
+  schedule:
+    - cron: '0 1 * * *'
+# Build antre satu-satu agar versi terbaru selalu dirilis paling akhir.
+concurrency:
+  group: rakit-apk
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  rakit:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      # Mulai dari 101 agar tidak bertabrakan dengan rilis lama.
+      - run: echo "NOMOR=$((GITHUB_RUN_NUMBER+100))" >> "$GITHUB_ENV"
+      - name: Cek mesin terbaru
+        id: mesin
+        run: |
+          VER=$(gh api repos/TeamNewPipe/NewPipeExtractor/releases/latest --jq .tag_name)
+          LAMA=$(gh release view --json body --jq .body || true)
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && echo "$LAMA" | grep -qF "Mesin $VER"; then
+            echo "lewati=ya" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.mesin.outputs.lewati != 'ya'
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - if: steps.mesin.outputs.lewati != 'ya'
+        uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.10.2' }
+      - name: Rakit dan rilis
+        if: steps.mesin.outputs.lewati != 'ya'
+        run: |
+          unzip -o RainDownloader.zip -d proyek
+          sed -i "s/NewPipeExtractor:v[0-9.]*/NewPipeExtractor:${{ steps.mesin.outputs.ver }}/" proyek/app/build.gradle
+          gradle -p proyek :app:assembleRelease
+          cp proyek/app/build/outputs/apk/release/app-release.apk RainDownloader.apk
+          gh release create "v$NOMOR" RainDownloader.apk --title "Rain Downloader 1.$NOMOR" --notes "$(cat proyek/CATATAN.txt; echo; echo Mesin ${{ steps.mesin.outputs.ver }})"

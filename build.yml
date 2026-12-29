@@ -5,6 +5,10 @@ on:
     paths: ['RainDownloader.zip', '.github/workflows/build.yml']
   schedule:
     - cron: '0 1 * * *'
+# Build antre satu-satu agar versi terbaru selalu dirilis paling akhir.
+concurrency:
+  group: rakit-apk
+  cancel-in-progress: false
 permissions:
   contents: write
 jobs:
